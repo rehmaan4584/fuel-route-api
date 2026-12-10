@@ -1,6 +1,7 @@
 venv/
-.env
 db.sqlite3
 __pycache__/
 *.pyc
 .DS_Store
+config.bat
+node_modules

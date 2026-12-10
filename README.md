@@ -61,6 +61,8 @@ Response (shortened):
 }
 ```
 
+A ready-made Postman collection is in `postman/` (Import it in Postman and press Send).
+
 Errors: `400` for an unknown place or missing field, `422` if the route has a gap
 longer than the vehicle range, `502` if the routing service is down.
 
