@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <title>Fuel Route Planner</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <style>
+        body {
+            margin: 0;
+            font-family: sans-serif;
+        }
+
+        #bar {
+            padding: 10px;
+            background: #f4f4f4;
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        #bar input {
+            padding: 6px;
+            width: 220px;
+        }
+
+        #bar button {
+            padding: 6px 14px;
+        }
+
+        #summary {
+            padding: 6px 10px;
+            font-size: 14px;
+        }
+
+        #map {
+            height: calc(100vh - 100px);
+        }
+    </style>
+</head>
+
+<body>
+    <div id="bar">
+        <input id="start" value="New York, NY" placeholder="Start (USA)">
+        <input id="finish" value="Los Angeles, CA" placeholder="Finish (USA)">
+        <button id="go">Plan route</button>
+    </div>
+    <div id="summary"></div>
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        const map = L.map("map").setView([39.5, -98.35], 4);
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            attribution: "&copy; OpenStreetMap contributors",
+            // Send the Referer header to the tile server (OSM blocks requests without it)
+            referrerPolicy: "strict-origin-when-cross-origin",
+        }).addTo(map);
+
+        let layers = [];
+
+        document.getElementById("go").addEventListener("click", async () => {
+            const summary = document.getElementById("summary");
+            summary.textContent = "Planning...";
+
+            // Call our own API
+            const resp = await fetch("/api/route/", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    start: document.getElementById("start").value,
+                    finish: document.getElementById("finish").value,
+                }),
+            });
+            const data = await resp.json();
+            if (!resp.ok) {
+                summary.textContent = "Error: " + JSON.stringify(data);
+                return;
+            }
+
+            // Remove the previous route and markers
+            layers.forEach((l) => map.removeLayer(l));
+            layers = [];
+
+            // GeoJSON is [lon, lat], Leaflet wants [lat, lon]
+            const line = L.polyline(data.route.coordinates.map((c) => [c[1], c[0]]), { color: "blue" }).addTo(map);
+            layers.push(line);
+            map.fitBounds(line.getBounds());
+
+            layers.push(L.marker([data.start.lat, data.start.lon]).addTo(map).bindPopup("Start: " + data.start.query));
+            layers.push(L.marker([data.finish.lat, data.finish.lon]).addTo(map).bindPopup("Finish: " + data.finish.query));
+
+            data.fuel_stops.forEach((s) => {
+                const m = L.circleMarker([s.lat, s.lon], { color: "red", radius: 7 }).addTo(map);
+                m.bindPopup(
+                    `<b>${s.name}</b><br>${s.city}, ${s.state}<br>` +
+                    `$${s.price_per_gallon}/gal<br>Buy ${s.gallons} gal = $${s.cost}`
+                );
+                layers.push(m);
+            });
+
+            summary.textContent =
+                `${data.distance_miles} miles | ${data.fuel_stops.length} fuel stops | ` +
+                `total fuel cost: $${data.total_fuel_cost}`;
+        });
+    </script>
+</body>
+
+</html>
